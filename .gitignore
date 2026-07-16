@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtualenv
+.venv/
+venv
+
+# IDE
+.idea/
+.vscode/
+
+# Secrets
+.env
+
+#Logs
+*.log
+monitoring_service/logs/*.dat
+
+# Grafana database
+grafana/data/
+
+# Influx database
+influxdb/data
+
+# Docker
+*.pid
+
+# OS
+.DS_Store
+Thumbs.db
