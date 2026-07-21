@@ -14,7 +14,12 @@ from influx_logger import InfluxLogger
 from alert_engine import AlertEngine
 from telegram_bot import TelegramService
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO, 
+    format="%(asctime)s %(levelname)s %(message)s",
+    )
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 docklogger = logging.getLogger(__name__)
 docklogger.info("=" * 60)
 docklogger.info("Monitoring service started")

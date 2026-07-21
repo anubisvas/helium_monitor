@@ -1,7 +1,7 @@
 pymodbus==3.5.2
 pysnmp==4.4.12
 pyasn1==0.4.8
-python-telegram-bot==20.7
+python-telegram-bot[socks]==20.7
 pyserial==3.5
 requests==2.31.0
 influxdb-client==1.50.0

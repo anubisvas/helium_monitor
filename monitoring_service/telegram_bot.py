@@ -1,20 +1,24 @@
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
+from dotenv import load_dotenv
 
 import config
 import platform
 import datetime
 import json
 import os
+
+TG_PROXY = config.TG_PROXY
+
 class TelegramService:
 
     def __init__(self, token, admin_id, state):
-        self.app = ApplicationBuilder().token(token).build()
+        self.app = ApplicationBuilder().token(token).proxy(TG_PROXY).get_updates_proxy(TG_PROXY).build()
         self.admin_id = admin_id
         self.state = state
         self.subscribers = self.load_subscribers()
         self.start_time = datetime.datetime.now()
-
+        print("your TG proxy is", TG_PROXY, flush=True)
         self.app.add_handler(CommandHandler("help", self.help))
         self.app.add_handler(CommandHandler("about", self.about))
         self.app.add_handler(CommandHandler("status", self.status))
@@ -51,6 +55,7 @@ class TelegramService:
             f"🟢 HRC-110\n"
             f"🟢 SCM-10\n"
             f"🟢 UPS Ippon Innova RT33\n\n"
+            f"Web Dashboard: https://helium-monitor.tail0827cc.ts.net/\n"
             f"Subscribers: {len(self.subscribers)}\n\n"
             f"Polling interval: {config.POLL_INTERVAL} s"                        
             )
@@ -75,9 +80,9 @@ class TelegramService:
         return msg
     
     def is_admin(self, update):
-        print(f"Your user ID: {update.effective_user.id}")
-        print(f"Chat ID:{update.effective_chat.id}")
-        print(f"Admin_ID: {self.admin_id}")
+        print(f"Your user ID: {update.effective_user.id}", flush=True)
+        print(f"Chat ID:{update.effective_chat.id}", flush=True)
+        print(f"Admin_ID: {self.admin_id}", flush=True)
         return update.effective_user.id == self.admin_id
 
     def load_subscribers(self):
@@ -105,7 +110,7 @@ class TelegramService:
         await update.message.reply_text("❌ Subscription deactived")
 
     async def subscribers_list(self, update: Update, context):
-        print(self.is_admin(update))
+        print(self.is_admin(update), flush=True)
         if not self.is_admin(update):
             await update.message.reply_text("This command is only for admin")
             return
@@ -116,17 +121,27 @@ class TelegramService:
             text +=f"{chat}\n"
         await update.message.reply_text(text)
             
-    async def announce(self, update: Update, context):
+    async def announce(self, update: Update, context:ContextTypes.DEFAULT_TYPE):
         if not self.is_admin(update):
             await update.message.reply_text("This command is only for admin")
             return
-        print("announce sending")
-        msg = (
-            "Monitoring of the helium reliquifier is started.\n\n"
-            f"Time started:\n"
-            f"{datetime.datetime.now():%d.%m:%Y %H:%M:%S}\n\n"
-            "Alerts are activated."
+        if not context.args:
+            msg = (
+                "🟢 Monitoring of the helium reliquifier is started.\n\n"
+                f"Time started:\n"
+                f"{datetime.datetime.now():%d.%m:%Y %H:%M:%S}\n\n"
+                "Alerts are activated."
+                )
+        else:
+            text = " ".join(context.args)
+
+            msg = (
+                "📢 Announcement\n\n"
+                f"{text}"
             )
+        
+        print("announce sending", flush=True)
+        
         await self.send(msg)
 
         await update.message.reply_text("Announcement sent.")
@@ -160,14 +175,14 @@ class TelegramService:
 
     async def send(self, text):
         for chat_id in self.subscribers:
-            print(f"going to send some data to {chat_id}.")
+            print(f"going to send some data to {chat_id}.", flush=True)
             try:
                 if chat_id > 0:
                     await self.app.bot.send_message(chat_id=chat_id, text=text)
                 else:
                     await self.app.bot.send_message(chat_id=chat_id, message_thread_id=config.THREAD_ID, text=text)
             except Exception as e:
-                print(f"Cannot send to {chat_id}: {e}.")
+                print(f"Cannot send to {chat_id}: {e}.", flush=True)
                 await self.app.bot.send_message(chat_id=self.admin_id, text=(f"Cannot send to {chat_id}: {e}."))
 
    
