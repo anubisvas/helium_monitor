@@ -131,13 +131,14 @@ class AlertEngine:
             self.last_errors = errors
 
     async def check_daily_report(self, data):
-
-        report_id = (now.date(), how.hour)
+        now = datetime.datetime.now()
         
         if (
             now.hour in self.config.DAILY_REPORT_HOUR
             and now.minute == self.config.DAILY_REPORT_MINUTE
         ):
+            report_id = (now.date(), how.hour)
+
             if self.last_daily_report == report_id:
                 return
             msg = (
@@ -149,6 +150,6 @@ class AlertEngine:
             f"UPS Load: {data['ups_load']} %"
         )
             await self.bot.send(msg)
-            print("daily report sent")
+            print("daily report sent", flush=True)
             self.last_daily_report = report_id
         
