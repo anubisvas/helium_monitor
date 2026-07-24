@@ -59,7 +59,7 @@ class AlertEngine:
     def __init__(self, bot, config):
         self.bot = bot
         self.config = config
-        self.last_daily_date = None
+        self.last_daily_report = None
         self.last_pressure_state = None
         self.last_temp_state = None
         self.last_warnings = 0
@@ -132,13 +132,13 @@ class AlertEngine:
 
     async def check_daily_report(self, data):
 
-        now = datetime.datetime.now()
+        report_id = (now.date(), how.hour)
         
         if (
             now.hour in self.config.DAILY_REPORT_HOUR
             and now.minute == self.config.DAILY_REPORT_MINUTE
         ):
-            if self.last_daily_date == now.date():
+            if self.last_daily_report == report_id:
                 return
             msg = (
             "📊 DAILY STATUS REPORT\n\n"
@@ -150,5 +150,5 @@ class AlertEngine:
         )
             await self.bot.send(msg)
             print("daily report sent")
-            self.last_daily_date = now.date()
+            self.last_daily_report = report_id
         
