@@ -137,7 +137,7 @@ class AlertEngine:
             now.hour in self.config.DAILY_REPORT_HOUR
             and now.minute == self.config.DAILY_REPORT_MINUTE
         ):
-            report_id = (now.date(), how.hour)
+            report_id = (now.date(), now.hour)
 
             if self.last_daily_report == report_id:
                 return

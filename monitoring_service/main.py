@@ -119,9 +119,10 @@ async def monitoring_loop():
             await alerts.check_hrc_pressure(
                 data["hrc_pressure"]
             )
-            await alerts.check_he_temp(
-                data["helium_temp"]
-            )
+            # ----check compressor helium temperature------
+            #await alerts.check_he_temp(
+             #   data["helium_temp"]
+            #)
             # --- Читаем warnings/errors Cryomech ---
             warnings, errors = await asyncio.wait_for(
                 asyncio.to_thread(compressor.read_warnings_errors),
