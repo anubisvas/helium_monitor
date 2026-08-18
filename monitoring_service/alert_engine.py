@@ -118,7 +118,7 @@ class AlertEngine:
             warn_list = decode_bits(warnings, WARNING_MAP)
 
             if warn_list:
-                await self.bot.send("⚠ WARNINGS:\n" + "\n".join(warn_list))
+                await self.bot.send("⚠ WARNINGS:\n" + "\n".join(warn_list) + "\n" + he_temp + "C")
 
             self.last_warnings = warnings
 
@@ -126,7 +126,7 @@ class AlertEngine:
             err_list = decode_bits(errors, ERROR_MAP)
 
             if err_list:
-                await self.bot.send("🔴 ERRORS:\n" + "\n".join(err_list))
+                await self.bot.send("🔴 ERRORS:\n" + "\n".join(err_list) + "\n" + he_temp + "C")
 
             self.last_errors = errors
 
