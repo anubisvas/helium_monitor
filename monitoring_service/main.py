@@ -135,40 +135,197 @@ async def monitoring_loop():
                 errors
             )
             await alerts.check_daily_report(data)
-        except Exception as e:
-            print("🔥 Error:", e)
+        except asyncio.CancelledError:
+            raise
+
+        except Exception:
+            docklogger.exception(
+                "Monitoring loop error"
+            )
         await asyncio.sleep(config.POLL_INTERVAL)
     print("Monitoring loop stopped")
+
+def telegram_error_callback(error):
+    docklogger.error(
+        "Telegram polling error: %s",
+        error,
+        exc_info=True
+    )
+
+async def telegram_loop():
+    """
+    Независимый цикл Telegram.
+
+    Если Telegram/API/прокси недоступен:
+    - мониторинг продолжает работать;
+    - Telegram пытается подключиться снова через 10 секунд.
+    """
+
+    initialized = False
+
+    try:
+        docklogger.info("Initializing Telegram application...")
+
+        await bot.app.initialize()
+        initialized = True
+
+        await bot.app.start()
+
+        docklogger.info("Telegram application started")
+
+        while not shutdown_event.is_set():
+
+            try:
+                docklogger.info(
+                    "Starting Telegram polling..."
+                )
+
+                await bot.app.updater.start_polling(
+                    error_callback=telegram_error_callback
+                )
+
+                docklogger.info(
+                    "Telegram polling started"
+                )
+
+                # Telegram работает.
+                # Просто следим, что polling ещё запущен.
+                while (
+                    not shutdown_event.is_set()
+                    and bot.app.updater.running
+                ):
+                    await asyncio.sleep(5)
+
+                if not shutdown_event.is_set():
+                    docklogger.warning(
+                        "Telegram polling stopped unexpectedly"
+                    )
+
+            except asyncio.CancelledError:
+                raise
+
+            except Exception:
+                docklogger.exception(
+                    "Telegram polling crashed"
+                )
+
+            # Если shutdown не запрошен — пробуем снова.
+            if not shutdown_event.is_set():
+
+                docklogger.info(
+                    "Telegram will restart in 10 seconds..."
+                )
+
+                await asyncio.sleep(10)
+
+    except asyncio.CancelledError:
+        docklogger.info(
+            "Telegram loop cancelled"
+        )
+        raise
+
+    except Exception:
+        docklogger.exception(
+            "Telegram initialization failed"
+        )
+
+    finally:
+
+        docklogger.info(
+            "Stopping Telegram..."
+        )
+
+        try:
+            if bot.app.updater.running:
+                await bot.app.updater.stop()
+
+        except Exception:
+            docklogger.exception(
+                "Failed to stop Telegram updater"
+            )
+
+        try:
+            if bot.app.running:
+                await bot.app.stop()
+
+        except Exception:
+            docklogger.exception(
+                "Failed to stop Telegram application"
+            )
+
+        try:
+            if initialized:
+                await bot.app.shutdown()
+
+        except Exception:
+            docklogger.exception(
+                "Failed to shutdown Telegram application"
+            )
+
+        docklogger.info(
+            "Telegram loop stopped"
+        )
+
+
 async def main():
 
-    # запускаем monitoring_loop параллельно
-    task = asyncio.create_task(monitoring_loop())
-    telegram_enabled = False
-    # запускаем telegram
-    try:
-        await bot.app.initialize()
-        await bot.app.start()
-        await bot.app.updater.start_polling()
-        telegram_enabled = True
-        print ('Telegram initialized')
-    except Exception as e:
-        print(f"Telegram disabled: {e}")
+    docklogger.info("=" * 60)
+    docklogger.info("Monitoring service starting...")
+    docklogger.info("=" * 60)
+
+    # Мониторинг и Telegram работают независимо.
+    monitoring_task = asyncio.create_task(
+        monitoring_loop(),
+        name="monitoring_loop"
+    )
+
+    telegram_task = asyncio.create_task(
+        telegram_loop(),
+        name="telegram_loop"
+    )
 
     try:
-        await shutdown_event.wait() # ждем сигнал остановки
+        await shutdown_event.wait()
+
+    except asyncio.CancelledError:
+        docklogger.info(
+            "Main task cancelled"
+        )
+        raise
+
     finally:
-        print("Shutting down...")
+
+        docklogger.info(
+            "Shutting down..."
+        )
 
         shutdown_event.set()
-        task.cancel()
 
-        await bot.app.updater.stop()
-        await bot.app.stop()
-        await bot.app.shutdown()
-        docklogger.info("Monitoring service stopped")
+        monitoring_task.cancel()
+        telegram_task.cancel()
+
+        await asyncio.gather(
+            monitoring_task,
+            telegram_task,
+            return_exceptions=True
+        )
+
+        docklogger.info(
+            "Monitoring service stopped"
+        )
+
 
 if __name__ == "__main__":
+
     try:
         asyncio.run(main())
+
     except KeyboardInterrupt:
-        print("Keyboard interrupt received")
+        docklogger.info(
+            "Keyboard interrupt received"
+        )
+
+    except Exception:
+        docklogger.exception(
+            "Fatal error in main"
+        )
