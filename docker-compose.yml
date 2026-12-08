@@ -41,10 +41,10 @@ services:
       environment:
         GF_SERVER_ROOT_URL: "https://helium-monitor.tail0827cc.ts.net/grafana/"
         GF_SERVER_SERVE_FROM_SUB_PATH: "true"
-        GF_AUTH_ANONYMOUS_ENABLED: "true"
+        GF_AUTH_ANONYMOUS_ENABLED: "false"
         GF_AUTH_ANONYMOUS_ORG_ROLE: "Viewer"
         GF_AUTH_DISABLE_LOGIN_FORM: "false"
-        GF_SECURITY_ALLOW_EMBEDDING: "true"
+        GF_SECURITY_ALLOW_EMBEDDING: "false"
         #GF_SECURITY_COOKIE_SAMESITE: "none"
         #GF_SECURITY_COOKIE_SECURE: "false"
       depends_on:
@@ -72,10 +72,15 @@ services:
       volumes:
         - ./web:/app
       
+      environment:
+        INFLUX_URL: ${INFLUX_URL:-http://influxdb:8086}
+        INFLUX_TOKEN: ${INFLUX_TOKEN}
+        INFLUX_ORG: ${INFLUX_ORG}
+        INFLUX_BUCKET: ${INFLUX_BUCKET}
+        MONITOR_STALE_SECONDS: 90
       command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
       depends_on:
         - influxdb
-        - grafana
 
     nginx:
 

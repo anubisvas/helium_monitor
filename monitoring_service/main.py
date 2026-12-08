@@ -51,30 +51,119 @@ influx_logger = InfluxLogger(
 
 def get_full_status():
 
-    comp = compressor.read_all()
-    comp_status = compressor.read_status()
-    comp_warnings_errors = compressor.read_warnings_errors()
-    ups_data = ups.read()
-    hrc_pressure = hrc.read_pressure()
-    scm_temp = scm.read_temperature()
-    return {
-        "hrc_pressure": hrc_pressure,
-        "scm_temp": scm_temp,
-        "compressor_hp": comp["high_pressure"],
-        "compressor_lp": comp["low_pressure"],
-        "delta_pressure": comp["delta_pressure"],
-        "coolant_in": comp["coolant_in"],
-        "coolant_out": comp["coolant_out"],
-        "oil_temp": comp["oil_temp"],
-        "helium_temp": comp["helium_temp"],
-        "motor_current": comp["motor_current"],
-        "ups_load": ups_data["load"],
-        "comp_status": comp_status["operating_state"],
-        "comp_running": comp_status["running"],
-        "warnings":  comp_warnings_errors[0],
-        "errors": comp_warnings_errors[1],
-        "inverter_frequency": comp["inverter_frequency"]
+    # Все параметры по умолчанию считаются недоступными.
+    data = {
+        "hrc_pressure": None,
+        "scm_temp": None,
+
+        "compressor_hp": None,
+        "compressor_lp": None,
+        "delta_pressure": None,
+
+        "coolant_in": None,
+        "coolant_out": None,
+        "oil_temp": None,
+        "helium_temp": None,
+        "motor_current": None,
+
+        "ups_load": None,
+
+        "comp_status": None,
+        "comp_running": None,
+
+        "warnings": None,
+        "errors": None,
+
+        "inverter_frequency": None
     }
+
+    # -------------------------------------------------
+    # CRYOMECH COMPRESSOR
+    # -------------------------------------------------
+
+    try:
+        comp = compressor.read_all()
+
+        data.update({
+            "compressor_hp": comp["high_pressure"],
+            "compressor_lp": comp["low_pressure"],
+            "delta_pressure": comp["delta_pressure"],
+
+            "coolant_in": comp["coolant_in"],
+            "coolant_out": comp["coolant_out"],
+            "oil_temp": comp["oil_temp"],
+            "helium_temp": comp["helium_temp"],
+            "motor_current": comp["motor_current"],
+
+            "inverter_frequency": comp["inverter_frequency"]
+        })
+
+        docklogger.info("Compressor measurements received")
+
+        # Статус читаем отдельно.
+        try:
+            comp_status = compressor.read_status()
+
+            data["comp_status"] = comp_status["operating_state"]
+            data["comp_running"] = comp_status["running"]
+
+        except Exception:
+            docklogger.exception("Compressor status read failed")
+
+        # Warnings/errors читаем только здесь.
+        # Второго запроса в monitoring_loop больше не будет.
+        try:
+            warnings, errors = compressor.read_warnings_errors()
+
+            data["warnings"] = warnings
+            data["errors"] = errors
+
+        except Exception:
+            docklogger.exception("Compressor warnings/errors read failed")
+
+    except Exception:
+        docklogger.exception("Compressor measurements read failed")
+
+    # -------------------------------------------------
+    # UPS
+    # -------------------------------------------------
+
+    try:
+        ups_data = ups.read()
+
+        if ups_data is not None:
+            data["ups_load"] = ups_data.get("load")
+
+        docklogger.info("UPS measurements received")
+
+    except Exception:
+        docklogger.exception("UPS read failed")
+
+    # -------------------------------------------------
+    # HRC-110
+    # -------------------------------------------------
+
+    try:
+        data["hrc_pressure"] = hrc.read_pressure()
+
+        docklogger.info("HRC-110 measurement received")
+
+    except Exception:
+        docklogger.exception("HRC-110 read failed")
+
+    # -------------------------------------------------
+    # SCM-10
+    # -------------------------------------------------
+
+    try:
+        data["scm_temp"] = scm.read_temperature()
+
+        docklogger.info("SCM-10 measurement received")
+
+    except Exception:
+        docklogger.exception("SCM-10 read failed")
+
+    return data
 
 CURRENT_STATE = {}
 
@@ -89,61 +178,117 @@ alerts = AlertEngine(bot,config)
 
 
 async def monitoring_loop():
-    global CURRENT_STATE
-    
-    while not shutdown_event.is_set():
-        try:
-            print ("loop start", datetime.datetime.now(), flush=True)
-            data = await asyncio.wait_for(asyncio.to_thread(get_full_status),
-                                          timeout = 20
-                                          )
-            docklogger.info (data)
-            print("loop_end", datetime.datetime.now(), flush=True)
 
+    global CURRENT_STATE
+
+    while not shutdown_event.is_set():
+
+        try:
+            docklogger.info(
+                "Monitoring cycle started: %s",
+                datetime.datetime.now()
+            )
+
+            # Опрос всех приборов.
+            # Ошибка одного прибора не прерывает остальные.
+            data = await asyncio.to_thread(get_full_status)
+
+            docklogger.info("Monitoring data: %s", data)
+
+            # Обновляем состояние даже при частичной недоступности.
             CURRENT_STATE.clear()
             CURRENT_STATE.update(data)
-        
-            logger.log(data)
             try:
-                docklogger.info(
-                "Writing pressure=%s temperature=%s",
-                data["hrc_pressure"],
-                data["scm_temp"],
+                await alerts.check_compressor_running(
+                    data.get("comp_running")
                 )
+            except Exception:
+                docklogger.exception("Compressor running alert failed")
+            # -------------------------------------------------
+            # LOCAL LOGGER
+            # -------------------------------------------------
+
+            try:
+                logger.log(data)
+                docklogger.info("Local log write successful")
+
+            except Exception:
+                docklogger.exception("Local logger failed")
+
+            # -------------------------------------------------
+            # INFLUXDB
+            # -------------------------------------------------
+
+            try:
                 influx_logger.log(data)
                 docklogger.info("Influx write successful")
-                
+
             except Exception:
                 docklogger.exception("Influx write failed")
 
-            await alerts.check_hrc_pressure(
-                data["hrc_pressure"]
-            )
-            # ----check compressor helium temperature------
-            #await alerts.check_he_temp(
-             #   data["helium_temp"]
-            #)
-            # --- Читаем warnings/errors Cryomech ---
-            warnings, errors = await asyncio.wait_for(
-                asyncio.to_thread(compressor.read_warnings_errors),
-                timeout = 10
+            # -------------------------------------------------
+            # HRC PRESSURE ALERT
+            # -------------------------------------------------
+
+            try:
+                await alerts.check_hrc_pressure(
+                    data["hrc_pressure"]
                 )
-            #print('RAW WARNINGS:', warnings, 'RAW ERRORS:',errors)
-            # --- Алерты Cryomech ---
-            await alerts.check_compressor(
-                warnings,
-                errors
+
+            except Exception:
+                docklogger.exception("HRC pressure alert failed")
+
+            # -------------------------------------------------
+            # COMPRESSOR TEMPERATURE ALERT
+            # -------------------------------------------------
+
+            # Пока оставляем отключённым, как в твоей текущей версии.
+            #
+            # try:
+            #     await alerts.check_he_temp(
+            #         data["helium_temp"]
+            #     )
+            # except Exception:
+            #     docklogger.exception("Helium temperature alert failed")
+
+            # -------------------------------------------------
+            # COMPRESSOR WARNINGS / ERRORS
+            # -------------------------------------------------
+
+            try:
+                await alerts.check_compressor(
+                    data["warnings"],
+                    data["errors"],
+                    data["helium_temp"]
+                )
+
+            except Exception:
+                docklogger.exception("Compressor alert failed")
+
+            # -------------------------------------------------
+            # DAILY REPORT
+            # -------------------------------------------------
+
+            try:
+                await alerts.check_daily_report(data)
+
+            except Exception:
+                docklogger.exception("Daily report failed")
+
+            docklogger.info(
+                "Monitoring cycle completed: %s",
+                datetime.datetime.now()
             )
-            await alerts.check_daily_report(data)
+
         except asyncio.CancelledError:
             raise
 
         except Exception:
-            docklogger.exception(
-                "Monitoring loop error"
-            )
+            docklogger.exception("Unexpected monitoring loop error")
+
         await asyncio.sleep(config.POLL_INTERVAL)
-    print("Monitoring loop stopped")
+
+    docklogger.info("Monitoring loop stopped")
 
 def telegram_error_callback(error):
     docklogger.error(

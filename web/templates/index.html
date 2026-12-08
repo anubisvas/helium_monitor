@@ -1,90 +1,276 @@
-<!DOCTYPE html>
 
-<html>
+<!DOCTYPE html>
+<html lang="en">
 
 <head>
-
-    <meta charset="utf-8">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
     <title>Helium Monitor</title>
 
     <link rel="stylesheet" href="/static/style.css">
-
 </head>
 
 <body>
 
-<div class="header">
+<header class="header">
+    <div>
+        <h1>Helium Recondensing System</h1>
+        <p>Laboratory Monitoring System</p>
+    </div>
 
-<h1>Helium Recondensing System</h1>
+    <div id="monitor-status" class="status offline">
+        OFFLINE
+    </div>
+</header>
 
-</div>
 
-<div class="cards">
+<main class="container">
 
-<div class="card">
-<h2>Compressor</h2>
-<p>RUNNING</p>
-</div>
+    <section class="compressor-card">
+        <div>
+            <div class="section-label">COMPRESSOR</div>
+            <div id="compressor-state" class="compressor-state">
+                UNKNOWN
+            </div>
+        </div>
+    </section>
 
-<div class="card">
-<h2>SCM Temperature</h2>
-<iframe 
-src="grafana/d-solo/helium-monitor/helium-recondenser-monitor?orgId=1&timezone=browser&refresh=1m&panelId=2" 
-width="350" 
-height="200" 
-frameborder="0">
-</iframe>
-</div>
 
-<div class="card">
-<h2>Pressure</h2>
-<iframe 
-src="grafana/d-solo/helium-monitor/helium-recondenser-monitor?orgId=1&timezone=browser&refresh=1m&panelId=1"
-width="350" 
-height="200" 
-frameborder="0">
-</iframe>
-</div>
+    <section class="section">
 
-<div class="card">
-<h2>UPS Load</h2>
-<iframe 
-src="grafana/d-solo/helium-monitor/helium-recondenser-monitor?orgId=1&timezone=browser&refresh=1m&panelId=5" 
-width="350" 
-height="200" 
-frameborder="0">
-</iframe>
-</div>
+        <h2>Operating Parameters</h2>
 
-</div>
+        <div class="cards">
 
-<div class="grid">
+            <div class="card">
+                <span>HRC Pressure</span>
+                <strong id="hrc_pressure">N/A</strong>
+                <small>psi</small>
+            </div>
 
-<h2>Pressure</h2>
+            <div class="card">
+                <span>SCM Temperature</span>
+                <strong id="scm_temp">N/A</strong>
+                <small>K</small>
+            </div>
 
-<iframe 
-src="grafana/d-solo/helium-monitor/helium-recondenser-monitor?orgId=1&timezone=browser&refresh=1m&panelId=6" 
-width="450" 
-height="200" 
-frameborder="0">
-</iframe>
+            <div class="card">
+                <span>Delta Pressure</span>
+                <strong id="delta_pressure">N/A</strong>
+                <small>psi</small>
+            </div>
 
-<h2>Temperature</h2>
+            <div class="card">
+                <span>UPS Load</span>
+                <strong id="ups_load">N/A</strong>
+                <small>%</small>
+            </div>
 
-<iframe 
-src="grafana/d-solo/helium-monitor/helium-recondenser-monitor?orgId=1&timezone=browser&refresh=1m&panelId=7" 
-width="450" 
-height="200" 
-frameborder="0">
-</iframe>
+        </div>
 
-</div>
+    </section>
 
-<a href="grafana/d/helium-monitor/helium-recondenser-monitor">
-    Открыть Dashboard
-</a>
+
+    <section class="section">
+
+        <h2>Compressor Parameters</h2>
+
+        <div class="parameters">
+
+            <div class="parameter">
+                <span>High Pressure</span>
+                <strong id="compressor_hp">N/A</strong>
+            </div>
+
+            <div class="parameter">
+                <span>Low Pressure</span>
+                <strong id="compressor_lp">N/A</strong>
+            </div>
+
+            <div class="parameter">
+                <span>Helium Temperature</span>
+                <strong id="helium_temp">N/A</strong>
+            </div>
+
+            <div class="parameter">
+                <span>Oil Temperature</span>
+                <strong id="oil_temp">N/A</strong>
+            </div>
+
+            <div class="parameter">
+                <span>Coolant In</span>
+                <strong id="coolant_in">N/A</strong>
+            </div>
+
+            <div class="parameter">
+                <span>Coolant Out</span>
+                <strong id="coolant_out">N/A</strong>
+            </div>
+
+            <div class="parameter">
+                <span>Motor Current</span>
+                <strong id="motor_current">N/A</strong>
+            </div>
+
+            <div class="parameter">
+                <span>Inverter Frequency</span>
+                <strong id="inverter_frequency">N/A</strong>
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <section class="section">
+
+        <h2>System Status</h2>
+
+        <div class="parameters">
+
+            <div class="parameter">
+                <span>Warnings</span>
+                <strong id="warnings">N/A</strong>
+            </div>
+
+            <div class="parameter">
+                <span>Errors</span>
+                <strong id="errors">N/A</strong>
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <div class="footer-info">
+        <span>Last update: <strong id="last-update">N/A</strong></span>
+
+        <a
+            href="/grafana/d/helium-monitor/helium-recondenser-monitor?orgId=1"
+            target="_blank"
+            rel="noopener noreferrer"
+        >
+            Open Grafana Dashboard →
+        </a>
+    </div>
+
+</main>
+
+
+<script>
+
+const UPDATE_INTERVAL = 10000;
+
+const PARAMETERS = [
+    "hrc_pressure",
+    "scm_temp",
+    "delta_pressure",
+    "ups_load",
+    "compressor_hp",
+    "compressor_lp",
+    "helium_temp",
+    "oil_temp",
+    "coolant_in",
+    "coolant_out",
+    "motor_current",
+    "inverter_frequency",
+    "warnings",
+    "errors"
+];
+
+
+function formatValue(value) {
+
+    if (value === null || value === undefined) {
+        return "N/A";
+    }
+
+    return Number(value).toFixed(2);
+}
+
+
+function updateInterface(status) {
+
+    const monitor = document.getElementById("monitor-status");
+
+    monitor.textContent = status.online ? "ONLINE" : "OFFLINE";
+
+    monitor.className = status.online
+        ? "status online"
+        : "status offline";
+
+
+    document.getElementById("compressor-state").textContent =
+        status.online
+            ? status.compressor_state
+            : "UNKNOWN";
+
+
+    const data = status.data || {};
+
+    PARAMETERS.forEach(key => {
+
+        const element = document.getElementById(key);
+
+        if (element) {
+            element.textContent = formatValue(data[key]);
+        }
+
+    });
+
+
+    if (status.updated_at) {
+
+        document.getElementById("last-update").textContent =
+            new Date(status.updated_at).toLocaleString();
+
+    } else {
+
+        document.getElementById("last-update").textContent = "N/A";
+
+    }
+
+}
+
+
+async function refreshStatus() {
+
+    try {
+
+        const response = await fetch(
+            "/api/status",
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            throw new Error("Status API unavailable");
+        }
+
+        const status = await response.json();
+
+        updateInterface(status);
+
+    } catch (error) {
+
+        updateInterface({
+            online: false,
+            compressor_state: "UNKNOWN",
+            updated_at: null,
+            data: {}
+        });
+
+    }
+
+}
+
+
+refreshStatus();
+
+setInterval(refreshStatus, UPDATE_INTERVAL);
+
+</script>
 
 </body>
-
 </html>

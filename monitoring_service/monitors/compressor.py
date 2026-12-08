@@ -1,17 +1,69 @@
 from pymodbus.client import ModbusTcpClient
 
+
 class CompressorMonitor:
 
     def __init__(self, ip, port, unit):
-        self.client = ModbusTcpClient(ip, port=port, timeout=5)
+        self.ip = ip
+        self.port = port
         self.unit = unit
+
+        self.client = ModbusTcpClient(
+            ip,
+            port=port,
+            timeout=5
+        )
+
         self.client.connect()
 
+    def _read_registers(self, address, count):
+
+        # Проверяем соединение и при необходимости подключаемся заново.
+        if not self.client.is_socket_open():
+
+            if not self.client.connect():
+                raise ConnectionError(
+                    f"Cannot connect to compressor "
+                    f"{self.ip}:{self.port}"
+                )
+
+        try:
+            result = self.client.read_input_registers(
+                address,
+                count,
+                slave=self.unit
+            )
+
+            # Проверяем Modbus-ответ.
+            if result.isError():
+                raise IOError(
+                    f"Modbus error at address {address}: {result}"
+                )
+
+            if not hasattr(result, "registers"):
+                raise IOError(
+                    f"Invalid Modbus response at address {address}"
+                )
+
+            if len(result.registers) < count:
+                raise IOError(
+                    f"Not enough registers received: "
+                    f"expected {count}, got {len(result.registers)}"
+                )
+
+            return result.registers
+
+        except Exception:
+            # Закрываем соединение, чтобы следующий цикл
+            # попытался установить его заново.
+            self.client.close()
+            raise
+
     def read_all(self):
-        # 30040 → адрес 40
-        result = self.client.read_input_registers(36, 15, slave=self.unit)
-        r = result.registers
-        #print(r, flush=True)
+
+        # 30040 -> адрес 36
+        r = self._read_registers(36, 15)
+
         return {
             "inverter_frequency": r[0] / 10,
             "coolant_in": r[4] / 10,
@@ -27,20 +79,24 @@ class CompressorMonitor:
         }
 
     def read_warnings_errors(self):
-        # 30052 -> адрес 52 (если offset = 0)
-        rr = self.client.read_input_registers(52, 4, slave=self.unit)
-    
 
-        if rr.isError():
-            return None, None
-        print(rr.registers)
-        warnings = rr.registers[0] | rr.registers[1]
-        errors = rr.registers[2] | rr.registers[3]
+        # 30052 -> адрес 52
+        rr = self._read_registers(52, 4)
+
+        warnings = rr[0] | rr[1]
+        errors = rr[2] | rr[3]
+
         return warnings, errors
 
     def read_status(self):
-        result = self.client.read_input_registers(1, 2, slave=self.unit)
+
+        # 30001 и 30002
+        r = self._read_registers(1, 2)
+
         return {
-            "operating_state": result.registers[0],
-            "running": result.registers[1]
+            "operating_state": r[0],
+            "running": r[1]
         }
+
+    def close(self):
+        self.client.close()

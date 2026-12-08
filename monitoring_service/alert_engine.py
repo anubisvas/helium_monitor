@@ -64,6 +64,7 @@ class AlertEngine:
         self.last_temp_state = None
         self.last_warnings = 0
         self.last_errors = 0
+        self.last_comp_running = None
         
     async def check_hrc_pressure(self, pressure):
         if pressure is None:
@@ -112,13 +113,20 @@ class AlertEngine:
             )
 
     
-    async def check_compressor(self, warnings, errors):
-
+    async def check_compressor(self, warnings, errors, he_temp=None):
+        # нет данных от контроллера - пропускаем проверку.
+        # Последнее известное состояние сохраняем.
+        if warnings is None or errors is None:
+            return
+                
+        temp_text = (
+            f"\nHelium temperature: {he_temp:.1f} °C"
+            if he_temp is not None else ""
+        )
         if warnings != self.last_warnings:
             warn_list = decode_bits(warnings, WARNING_MAP)
-
             if warn_list:
-                await self.bot.send("⚠ WARNINGS:\n" + "\n".join(warn_list) + "\n" + he_temp + "C")
+                await self.bot.send("⚠ WARNINGS:\n" + "\n".join(warn_list) + "\n" + temp_text)
 
             self.last_warnings = warnings
 
@@ -126,10 +134,48 @@ class AlertEngine:
             err_list = decode_bits(errors, ERROR_MAP)
 
             if err_list:
-                await self.bot.send("🔴 ERRORS:\n" + "\n".join(err_list) + "\n" + he_temp + "C")
+                await self.bot.send("🔴 ERRORS:\n" + "\n".join(err_list) + "\n" + temp_text)
 
             self.last_errors = errors
+    async def check_compressor_running(self, running):
+        """
+        Отслеживает переход компрессора из работающего состояния
+        в остановленное.
+        """
 
+        # Если данные не получены, состояние не меняем
+        if running is None:
+            return
+
+        # Первое полученное состояние просто запоминаем.
+        # Не отправляем ложное сообщение при запуске сервиса.
+        if self.last_comp_running is None:
+            self.last_comp_running = running
+            return
+
+        # Состояние не изменилось
+        if running == self.last_comp_running:
+            return
+
+        previous_state = self.last_comp_running
+        self.last_comp_running = running
+
+        # Компрессор остановился
+        if previous_state == 1 and running == 0:
+            await self.bot.send(
+                "🔴 CRYOMECH COMPRESSOR STOPPED!\n\n"
+                "The compressor has stopped operating.\n"
+                "Running state: OFF"
+            )
+
+        # Компрессор снова запустился
+        elif previous_state == 0 and running == 1:
+            await self.bot.send(
+                "🟢 CRYOMECH COMPRESSOR STARTED!\n\n"
+                "The compressor has resumed operation.\n"
+                "Running state: ON"
+            )
+            
     async def check_daily_report(self, data):
         now = datetime.datetime.now()
         

@@ -168,8 +168,10 @@ class TelegramService:
             f"HRC Pressure: {self.state.get('hrc_pressure')} psi\n"
             f"SCM Temp: {self.state.get('scm_temp')} K\n"
             f"Compressor HP: {self.state.get('compressor_hp')} psi\n"
+            f"Delta Pressure: {self.state.get('delta_pressure')} psi\n"
             f"Helium Temp: {self.state.get('helium_temp')} C\n"
-            f"UPS Load: {self.state.get('ups_load')} %"
+            f"UPS Load: {self.state.get('ups_load')} %\n"
+
         )
         await update.message.reply_text(msg)
 
@@ -178,11 +180,42 @@ class TelegramService:
             print(f"going to send some data to {chat_id}.", flush=True)
             try:
                 if chat_id > 0:
-                    await self.app.bot.send_message(chat_id=chat_id, text=text)
+                    await self.app.bot.send_message(
+                    chat_id=chat_id,
+                    text=text,
+                    connect_timeout=10,
+                    read_timeout=20,
+                    write_timeout=10,
+                    pool_timeout=10
+                )
                 else:
-                    await self.app.bot.send_message(chat_id=chat_id, message_thread_id=config.THREAD_ID, text=text)
+                    await self.app.bot.send_message(
+                    chat_id=chat_id,
+                    message_thread_id=config.THREAD_ID,
+                    text=text,
+                    connect_timeout=10,
+                    read_timeout=20,
+                    write_timeout=10,
+                    pool_timeout=10
+                )
             except Exception as e:
                 print(f"Cannot send to {chat_id}: {e}.", flush=True)
-                await self.app.bot.send_message(chat_id=self.admin_id, text=(f"Cannot send to {chat_id}: {e}."))
+                # Ошибка доставки не должна останавливать
+            # отправку остальным подписчикам.
+                if chat_id != self.admin_id:
+                    try:
+                        await self.app.bot.send_message(
+                            chat_id=self.admin_id,
+                            text=f"Cannot send to {chat_id}: {e}",
+                            connect_timeout=10,
+                            read_timeout=20,
+                            write_timeout=10,
+                            pool_timeout=10
+                        )
+                    except Exception as admin_error:
+                        print(
+                            f"Cannot notify admin: {admin_error}",
+                            flush=True
+                        )
 
    
